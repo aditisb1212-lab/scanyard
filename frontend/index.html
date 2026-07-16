@@ -1,0 +1,677 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#12181C">
+<title>ScanYard — Field Sync (Full Stack)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#12181C; --bg-panel:#1B242A; --bg-panel-raised:#232E35; --bg-panel-sunken:#0E1417;
+    --accent-amber:#FF9F1C; --accent-green:#3DDC84; --accent-red:#FF5252; --steel-blue:#5B7C99;
+    --text-primary:#E8EDF0; --text-muted:#8A98A3; --text-faint:#5A666D;
+    --border:#2E3A42; --border-light:#3A4750;
+    --font-display:'Oswald',sans-serif; --font-body:'IBM Plex Sans',sans-serif; --font-mono:'IBM Plex Mono',monospace;
+    --radius:10px;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{background:var(--bg);color:var(--text-primary);font-family:var(--font-body);-webkit-font-smoothing:antialiased;min-height:100vh;display:flex;justify-content:center;}
+  @media (prefers-reduced-motion: reduce){*{animation-duration:0.001ms !important;animation-iteration-count:1 !important;transition-duration:0.001ms !important;}}
+
+  .app{width:100%;max-width:460px;min-height:100vh;background:linear-gradient(180deg,#141B20 0%,#12181C 260px);display:flex;flex-direction:column;position:relative;box-shadow:0 0 60px rgba(0,0,0,0.4);}
+
+  header{padding:18px 18px 12px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--border);gap:10px;}
+  .brand{display:flex;align-items:center;gap:10px;min-width:0;}
+  .brand-mark{width:34px;height:34px;border-radius:8px;background:repeating-linear-gradient(45deg,var(--accent-amber) 0 4px,#12181C 4px 8px);border:2px solid var(--accent-amber);flex-shrink:0;}
+  .brand-text h1{font-family:var(--font-display);font-size:20px;font-weight:600;letter-spacing:0.5px;margin:0;text-transform:uppercase;}
+  .brand-text p{margin:0;font-size:11px;color:var(--text-muted);letter-spacing:0.6px;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+
+  .signal-toggle{display:flex;gap:4px;background:var(--bg-panel-sunken);border:1px solid var(--border);border-radius:999px;padding:3px;flex-shrink:0;}
+  .signal-btn{border:none;background:transparent;color:var(--text-faint);font-family:var(--font-mono);font-size:10px;letter-spacing:0.5px;text-transform:uppercase;padding:6px 9px;border-radius:999px;cursor:pointer;transition:background 0.2s,color 0.2s;}
+  .signal-btn.active{background:var(--bg-panel-raised);color:var(--text-primary);}
+  .signal-btn.active[data-mode="offline"]{color:var(--accent-red);}
+  .signal-btn.active[data-mode="weak"]{color:var(--accent-amber);}
+  .signal-btn.active[data-mode="strong"]{color:var(--accent-green);}
+  .rack-bars{display:inline-flex;align-items:flex-end;gap:2px;height:11px;margin-right:5px;vertical-align:-2px;}
+  .rack-bars i{display:block;width:3px;background:currentColor;border-radius:1px;opacity:0.35;}
+  .rack-bars i:nth-child(1){height:4px;} .rack-bars i:nth-child(2){height:7px;} .rack-bars i:nth-child(3){height:11px;}
+  #signalOffline.active .rack-bars i{opacity:0.2;}
+  #signalWeak.active .rack-bars i:nth-child(1),#signalWeak.active .rack-bars i:nth-child(2){opacity:1;}
+  #signalStrong.active .rack-bars i{opacity:1;}
+
+  .api-banner{margin:0 18px;padding:8px 12px;border-radius:8px;font-family:var(--font-mono);font-size:11px;display:none;align-items:center;gap:8px;}
+  .api-banner.show{display:flex;}
+  .api-banner.error{background:rgba(255,82,82,0.12);color:var(--accent-red);border:1px solid rgba(255,82,82,0.3);}
+  .api-banner.ok{background:rgba(61,220,132,0.1);color:var(--accent-green);border:1px solid rgba(61,220,132,0.25);margin-top:10px;}
+
+  .viewfinder-section{padding:16px 18px 8px;}
+  .section-label{font-family:var(--font-mono);font-size:11px;letter-spacing:1.2px;text-transform:uppercase;color:var(--text-faint);margin:0 0 8px 2px;display:flex;justify-content:space-between;align-items:center;}
+  .viewfinder{position:relative;width:100%;aspect-ratio:4/3;background:var(--bg-panel-sunken);border-radius:var(--radius);overflow:hidden;border:1px solid var(--border);}
+  .viewfinder video{width:100%;height:100%;object-fit:cover;display:block;filter:saturate(0.9) contrast(1.05);}
+  .viewfinder .cam-fallback{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:20px;text-align:center;color:var(--text-muted);background:repeating-linear-gradient(135deg,rgba(255,255,255,0.02) 0 2px,transparent 2px 14px),var(--bg-panel-sunken);}
+  .cam-fallback svg{width:34px;height:34px;color:var(--text-faint);}
+  .cam-fallback strong{color:var(--text-primary);font-size:13px;font-weight:500;}
+  .cam-fallback span{font-size:12px;line-height:1.4;}
+
+  .reticle{position:absolute;inset:0;pointer-events:none;}
+  .reticle .frame{position:absolute;left:12%;right:12%;top:22%;bottom:22%;}
+  .corner{position:absolute;width:22px;height:22px;border-color:var(--accent-amber);border-style:solid;border-width:0;transition:border-color 0.15s;}
+  .corner.tl{top:0;left:0;border-top-width:3px;border-left-width:3px;border-top-left-radius:4px;}
+  .corner.tr{top:0;right:0;border-top-width:3px;border-right-width:3px;border-top-right-radius:4px;}
+  .corner.bl{bottom:0;left:0;border-bottom-width:3px;border-left-width:3px;border-bottom-left-radius:4px;}
+  .corner.br{bottom:0;right:0;border-bottom-width:3px;border-right-width:3px;border-bottom-right-radius:4px;}
+  .reticle.locked .corner{border-color:var(--accent-green);}
+  .scan-line{position:absolute;left:0;right:0;top:0;height:2px;background:linear-gradient(90deg,transparent,var(--accent-amber),transparent);box-shadow:0 0 8px 1px var(--accent-amber);animation:scanmoveFrame 2.1s ease-in-out infinite;}
+  .reticle.locked .scan-line{display:none;}
+  @keyframes scanmoveFrame{0%{top:0;}50%{top:calc(100% - 2px);}100%{top:0;}}
+
+  .viewfinder-status{position:absolute;left:0;right:0;bottom:0;padding:9px 12px;background:linear-gradient(180deg,transparent,rgba(0,0,0,0.55));font-family:var(--font-mono);font-size:11px;color:var(--text-primary);letter-spacing:0.3px;display:flex;align-items:center;gap:6px;}
+  .status-dot{width:6px;height:6px;border-radius:50%;background:var(--accent-amber);flex-shrink:0;}
+  .viewfinder-status.locked .status-dot{background:var(--accent-green);}
+
+  .scan-controls{display:flex;gap:8px;margin-top:10px;}
+  .btn{font-family:var(--font-body);font-weight:600;font-size:13px;border-radius:8px;border:1px solid var(--border-light);background:var(--bg-panel-raised);color:var(--text-primary);padding:11px 14px;cursor:pointer;transition:transform 0.08s ease,background 0.15s,border-color 0.15s;flex:1;}
+  .btn:active{transform:scale(0.97);}
+  .btn:disabled{opacity:0.5;cursor:not-allowed;}
+  .btn.primary{background:var(--accent-amber);border-color:var(--accent-amber);color:#1A1000;}
+  .btn.ghost{background:transparent;}
+  .manual-entry{display:none;gap:8px;margin-top:10px;}
+  .manual-entry.show{display:flex;}
+  .manual-entry input{flex:1;font-family:var(--font-mono);background:var(--bg-panel-sunken);border:1px solid var(--border);color:var(--text-primary);border-radius:8px;padding:0 12px;font-size:13px;}
+  .manual-hint{font-size:10.5px;color:var(--text-faint);margin-top:6px;}
+
+  .queue-section{padding:18px 18px 6px;}
+  .queue-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;}
+  .queue-count{font-family:var(--font-mono);font-size:11px;color:var(--text-faint);}
+  .queue-list{display:flex;flex-direction:column;gap:6px;max-height:168px;overflow-y:auto;padding-right:2px;}
+  .queue-empty{font-size:12.5px;color:var(--text-faint);padding:14px 10px;text-align:center;border:1px dashed var(--border);border-radius:8px;}
+  .queue-item{display:flex;align-items:center;gap:10px;background:var(--bg-panel);border:1px solid var(--border);border-radius:8px;padding:8px 10px;animation:itemIn 0.22s ease;}
+  @keyframes itemIn{from{opacity:0;transform:translateY(-4px);}to{opacity:1;transform:translateY(0);}}
+  .queue-item .code{font-family:var(--font-mono);font-size:12.5px;font-weight:500;}
+  .queue-item .ts{font-size:10.5px;color:var(--text-faint);}
+  .queue-item .meta{flex:1;min-width:0;}
+  .chip{font-family:var(--font-mono);font-size:10px;letter-spacing:0.4px;text-transform:uppercase;padding:4px 8px;border-radius:999px;white-space:nowrap;flex-shrink:0;}
+  .chip.pending{background:rgba(138,152,163,0.18);color:var(--text-muted);}
+  .chip.syncing{background:rgba(255,159,28,0.15);color:var(--accent-amber);}
+  .chip.synced{background:rgba(61,220,132,0.14);color:var(--accent-green);}
+  .chip.failed{background:rgba(255,82,82,0.14);color:var(--accent-red);}
+  .chip.queued{background:rgba(91,124,153,0.18);color:var(--steel-blue);}
+  .retry-btn{border:none;background:none;color:var(--accent-red);font-family:var(--font-mono);font-size:10px;text-decoration:underline;cursor:pointer;flex-shrink:0;padding:2px;}
+
+  .inventory-section{padding:18px 18px 22px;flex:1;display:flex;flex-direction:column;min-height:0;}
+  .inv-header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;}
+  .role-toggle{display:flex;gap:4px;background:var(--bg-panel-sunken);border:1px solid var(--border);border-radius:999px;padding:3px;}
+  .role-btn{border:none;background:transparent;color:var(--text-faint);font-family:var(--font-mono);font-size:10px;letter-spacing:0.4px;text-transform:uppercase;padding:5px 9px;border-radius:999px;cursor:pointer;}
+  .role-btn.active{background:var(--bg-panel-raised);color:var(--accent-amber);}
+  .inv-search{margin:10px 0;display:flex;align-items:center;gap:8px;background:var(--bg-panel-sunken);border:1px solid var(--border);border-radius:8px;padding:9px 12px;}
+  .inv-search svg{width:15px;height:15px;color:var(--text-faint);flex-shrink:0;}
+  .inv-search input{flex:1;background:transparent;border:none;outline:none;color:var(--text-primary);font-family:var(--font-body);font-size:13px;}
+  .inv-search input::placeholder{color:var(--text-faint);}
+
+  .viewport{position:relative;overflow-y:auto;border:1px solid var(--border);border-radius:var(--radius);background:var(--bg-panel);flex:1;min-height:280px;}
+  .viewport .spacer{position:relative;width:100%;}
+  .row{position:absolute;left:0;right:0;height:56px;display:flex;align-items:center;gap:10px;padding:0 12px;border-bottom:1px solid var(--border);}
+  .row .zone{font-family:var(--font-mono);font-size:10.5px;color:var(--bg);background:var(--steel-blue);padding:3px 6px;border-radius:5px;flex-shrink:0;min-width:26px;text-align:center;font-weight:600;}
+  .row .info{flex:1;min-width:0;}
+  .row .sku{font-family:var(--font-mono);font-size:11.5px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .row .name{font-size:12.5px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .row .qty{font-family:var(--font-mono);font-size:11.5px;color:var(--text-faint);flex-shrink:0;min-width:64px;text-align:right;}
+  .row.just-scanned{background:rgba(61,220,132,0.06);}
+  .row.just-scanned .sku{color:var(--accent-green);}
+  .loading-row{position:absolute;left:0;right:0;text-align:center;font-family:var(--font-mono);font-size:11px;color:var(--text-faint);padding:16px 0;}
+
+  .inv-footer{display:flex;justify-content:space-between;font-family:var(--font-mono);font-size:10.5px;color:var(--text-faint);margin-top:8px;}
+
+  ::-webkit-scrollbar{width:6px;height:6px;}
+  ::-webkit-scrollbar-thumb{background:var(--border-light);border-radius:3px;}
+  ::-webkit-scrollbar-track{background:transparent;}
+  a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid var(--accent-amber);outline-offset:2px;}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header>
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true"></div>
+      <div class="brand-text">
+        <h1>ScanYard</h1>
+        <p id="agentLabel">Connecting…</p>
+      </div>
+    </div>
+    <div class="signal-toggle" role="group" aria-label="Simulate network condition">
+      <button class="signal-btn" id="signalOffline" data-mode="offline"><span class="rack-bars"><i></i><i></i><i></i></span>Off</button>
+      <button class="signal-btn active" id="signalWeak" data-mode="weak"><span class="rack-bars"><i></i><i></i><i></i></span>Weak</button>
+      <button class="signal-btn" id="signalStrong" data-mode="strong"><span class="rack-bars"><i></i><i></i><i></i></span>Strong</button>
+    </div>
+  </header>
+
+  <div class="api-banner error" id="apiBanner">
+    <span>⚠</span><span id="apiBannerText">Can't reach the backend.</span>
+  </div>
+
+  <section class="viewfinder-section">
+    <p class="section-label">Viewfinder</p>
+    <div class="viewfinder" id="viewfinder">
+      <video id="camVideo" autoplay playsinline muted></video>
+      <div class="cam-fallback" id="camFallback" style="display:none;">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 7h3l1.5-2h9L18 7h3v12H3z"/><circle cx="12" cy="13" r="3.4"/></svg>
+        <strong>Camera unavailable</strong>
+        <span id="camFallbackMsg">Permission denied or no camera on this device.<br>Enter a code manually or simulate a scan.</span>
+      </div>
+      <div class="reticle" id="reticle">
+        <div class="frame">
+          <div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>
+          <div class="scan-line"></div>
+        </div>
+      </div>
+      <div class="viewfinder-status" id="vfStatus">
+        <span class="status-dot"></span><span id="vfStatusText">Align barcode within frame</span>
+      </div>
+    </div>
+    <div class="scan-controls">
+      <button class="btn primary" id="btnSimScan">Simulate Scan</button>
+      <button class="btn ghost" id="btnManualToggle">Enter Code</button>
+    </div>
+    <div class="manual-entry" id="manualEntry">
+      <input type="text" id="manualCode" placeholder="e.g. ASSET-10005" autocomplete="off">
+      <button class="btn primary" id="btnManualSubmit" style="flex:0 0 auto;">Add</button>
+    </div>
+    <p class="manual-hint">Each scan calls the real <code>POST /api/state/sync</code> endpoint — the reference token is verified, and the link is created atomically in one transaction.</p>
+  </section>
+
+  <section class="queue-section">
+    <div class="queue-header">
+      <p class="section-label" style="margin:0;">Sync Queue</p>
+      <span class="queue-count" id="queueCount">0 pending</span>
+    </div>
+    <div class="queue-list" id="queueList">
+      <div class="queue-empty">Scans appear here instantly, then sync to the backend in the background.</div>
+    </div>
+  </section>
+
+  <section class="inventory-section">
+    <div class="inv-header">
+      <p class="section-label" style="margin:0;">Link Directory · <span id="invTotal">0</span> loaded</p>
+      <div class="role-toggle" role="group" aria-label="View directory as role">
+        <button class="role-btn active" id="roleOwner" data-role="owner">Owner</button>
+        <button class="role-btn" id="roleAdmin" data-role="admin">Admin</button>
+      </div>
+    </div>
+    <div class="inv-search">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+      <input type="text" id="invSearch" placeholder="Filter loaded rows by name…">
+    </div>
+    <div class="viewport" id="viewport">
+      <div class="spacer" id="spacer"></div>
+    </div>
+    <div class="inv-footer">
+      <span id="invRange">rows 0–0</span>
+      <span id="invModeLabel">GET /api/state/links · cursor pagination</span>
+    </div>
+  </section>
+
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  const API_BASE = window.SCANYARD_API_BASE || 'http://localhost:4000';
+
+  /* =========================================================
+     MODULE: Store — tiny pub/sub so each module stays decoupled
+     ========================================================= */
+  const Store = (function(){
+    const listeners = {};
+    function on(event, fn){ (listeners[event] ||= []).push(fn); }
+    function emit(event, payload){ (listeners[event]||[]).forEach(fn => fn(payload)); }
+    return { on, emit };
+  })();
+
+  /* =========================================================
+     MODULE: Api — the only place that talks to the backend
+     ========================================================= */
+  const Api = (function(){
+    async function request(path, opts = {}){
+      const res = await fetch(API_BASE + path, {
+        ...opts,
+        headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
+      });
+      let body = null;
+      try { body = await res.json(); } catch { /* no body */ }
+      if (!res.ok) {
+        const err = new Error(body?.message || `Request failed (${res.status})`);
+        err.status = res.status;
+        err.code = body?.code;
+        throw err;
+      }
+      return body;
+    }
+    const getDemoTokens = () => request('/api/state/entities/demo-tokens');
+    const postSync = (actorToken, targetToken) =>
+      request('/api/state/sync', { method: 'POST', body: JSON.stringify({ actorToken, targetToken }) });
+    const getLinks = (cursor, limit, role) =>
+      request(`/api/state/links?limit=${limit}${cursor ? '&cursor=' + encodeURIComponent(cursor) : ''}`,
+        { headers: { 'x-actor-role': role } });
+    const health = () => request('/api/health');
+    return { getDemoTokens, postSync, getLinks, health };
+  })();
+
+  /* =========================================================
+     MODULE: NetworkSim — simulates connection quality client-side.
+     Every scan still hits the REAL backend; this only controls
+     whether/how fast we attempt the call, to demo resilience
+     under sub-optimal conditions without needing to actually
+     throttle your Wi-Fi.
+     ========================================================= */
+  const NetworkSim = (function(){
+    let mode = 'weak';
+    function profile(){
+      if (mode === 'offline') return null;
+      if (mode === 'weak')    return { minDelay:900, maxDelay:2200 };
+      return                  { minDelay:80,  maxDelay:280 };
+    }
+    function setMode(next){ mode = next; Store.emit('network:change', mode); }
+    function getMode(){ return mode; }
+    return { setMode, getMode, profile };
+  })();
+
+  /* =========================================================
+     MODULE: SyncQueue — optimistic state architecture.
+     UI updates the instant a scan happens; the real network
+     call happens after, and the item's status tracks it live.
+     ========================================================= */
+  const SyncQueue = (function(){
+    let items = [];
+    let seq = 0;
+    let actorToken = null;
+
+    function setActorToken(token){ actorToken = token; }
+
+    function addScan(code, targetToken){
+      const item = {
+        id: ++seq, code, targetToken, ts: new Date(),
+        status: NetworkSim.getMode() === 'offline' ? 'queued' : 'pending',
+        attempts: 0,
+      };
+      items.unshift(item);
+      Store.emit('queue:update', items);
+      if (item.status === 'pending') attemptSync(item);
+      return item;
+    }
+
+    async function attemptSync(item){
+      const profile = NetworkSim.profile();
+      if (!profile){
+        item.status = 'queued';
+        Store.emit('queue:update', items);
+        return;
+      }
+      item.status = 'syncing';
+      Store.emit('queue:update', items);
+
+      const delay = profile.minDelay + Math.random() * (profile.maxDelay - profile.minDelay);
+      await new Promise(r => setTimeout(r, delay));
+
+      if (NetworkSim.getMode() === 'offline'){
+        item.status = 'queued';
+        Store.emit('queue:update', items);
+        return;
+      }
+      if (!actorToken){
+        item.status = 'failed';
+        Store.emit('queue:update', items);
+        return;
+      }
+
+      try{
+        const result = await Api.postSync(actorToken, item.targetToken);
+        item.attempts++;
+        item.status = 'synced';
+        item.linkId = result.linkId;
+        Store.emit('queue:update', items);
+        Store.emit('item:synced', item);
+      } catch (err){
+        item.attempts++;
+        item.status = 'failed';
+        item.errorMessage = err.message;
+        Store.emit('queue:update', items);
+        if (item.attempts < 3){
+          setTimeout(() => { if (item.status === 'failed') attemptSync(item); }, item.attempts * 1800);
+        }
+      }
+    }
+
+    function retry(id){
+      const item = items.find(i => i.id === id);
+      if (!item) return;
+      attemptSync(item);
+    }
+    function flushQueued(){
+      items.filter(i => i.status === 'queued').forEach(attemptSync);
+    }
+    function all(){ return items; }
+
+    Store.on('network:change', (mode) => { if (mode !== 'offline') flushQueued(); });
+
+    return { addScan, retry, all, setActorToken };
+  })();
+
+  /* =========================================================
+     MODULE: CameraEngine — resilient hardware access
+     ========================================================= */
+  const CameraEngine = (function(){
+    const video = document.getElementById('camVideo');
+    const fallback = document.getElementById('camFallback');
+    const fallbackMsg = document.getElementById('camFallbackMsg');
+    let stream = null;
+
+    async function start(){
+      if (!('mediaDevices' in navigator) || !navigator.mediaDevices.getUserMedia){
+        return showFallback('This browser can\u2019t access camera hardware here.');
+      }
+      try{
+        stream = await navigator.mediaDevices.getUserMedia({ video:{ facingMode:{ ideal:'environment' } }, audio:false });
+        video.srcObject = stream; video.style.display = 'block'; fallback.style.display = 'none';
+      } catch (err){
+        let msg = 'Permission denied or no camera on this device.<br>Enter a code manually or simulate a scan.';
+        if (err && err.name === 'NotFoundError') msg = 'No camera detected on this device.<br>Enter a code manually or simulate a scan.';
+        if (err && err.name === 'NotAllowedError') msg = 'Camera permission was denied.<br>Enter a code manually or simulate a scan.';
+        showFallback(msg);
+      }
+    }
+    function showFallback(msg){ video.style.display='none'; fallback.style.display='flex'; fallbackMsg.innerHTML = msg; }
+    function stop(){ if (stream) stream.getTracks().forEach(t => t.stop()); }
+    window.addEventListener('beforeunload', stop);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); else start(); });
+    return { start, stop };
+  })();
+
+  /* =========================================================
+     MODULE: ScanFeedback — reticle lock + duplicate-tap guard
+     ========================================================= */
+  const ScanFeedback = (function(){
+    const reticle = document.getElementById('reticle');
+    const vfStatus = document.getElementById('vfStatus');
+    const vfStatusText = document.getElementById('vfStatusText');
+    let locked = false;
+    function lockOn(code){
+      if (locked) return false;
+      locked = true;
+      reticle.classList.add('locked'); vfStatus.classList.add('locked');
+      vfStatusText.textContent = 'Captured ' + code;
+      setTimeout(() => {
+        reticle.classList.remove('locked'); vfStatus.classList.remove('locked');
+        vfStatusText.textContent = 'Align barcode within frame'; locked = false;
+      }, 700);
+      return true;
+    }
+    return { lockOn };
+  })();
+
+  /* =========================================================
+     MODULE: DemoDirectory — holds agent token + scannable asset
+     tokens fetched once from the backend (stands in for what
+     would physically be printed on each asset's barcode/QR)
+     ========================================================= */
+  const DemoDirectory = (function(){
+    let agent = null;
+    let assetsByCode = new Map();
+    let unlinkedCodes = [];
+
+    async function load(){
+      const data = await Api.getDemoTokens();
+      const agents = data.items.filter(i => i.kind === 'agent');
+      const assets = data.items.filter(i => i.kind === 'asset');
+      agent = agents[0] || null;
+      assetsByCode = new Map(assets.map(a => [a.externalCode, a]));
+      unlinkedCodes = assets.map(a => a.externalCode);
+      return { agent, assetCount: assets.length };
+    }
+    function pickRandomAsset(){
+      if (!unlinkedCodes.length) return null;
+      const code = unlinkedCodes[Math.floor(Math.random() * unlinkedCodes.length)];
+      return assetsByCode.get(code);
+    }
+    function lookup(code){ return assetsByCode.get(code.trim()) || null; }
+    function agentToken(){ return agent ? agent.token : null; }
+    return { load, pickRandomAsset, lookup, agentToken };
+  })();
+
+  function showApiBanner(text){
+    const banner = document.getElementById('apiBanner');
+    document.getElementById('apiBannerText').textContent = text;
+    banner.classList.add('show');
+  }
+  function hideApiBanner(){ document.getElementById('apiBanner').classList.remove('show'); }
+
+  /* ---- scan controls ---- */
+  document.getElementById('btnSimScan').addEventListener('click', () => {
+    const asset = DemoDirectory.pickRandomAsset();
+    if (!asset) return showApiBanner('No demo assets loaded yet.');
+    if (ScanFeedback.lockOn(asset.externalCode)) SyncQueue.addScan(asset.externalCode, asset.token);
+  });
+
+  const manualEntry = document.getElementById('manualEntry');
+  document.getElementById('btnManualToggle').addEventListener('click', () => {
+    manualEntry.classList.toggle('show');
+    if (manualEntry.classList.contains('show')) document.getElementById('manualCode').focus();
+  });
+  function submitManual(){
+    const input = document.getElementById('manualCode');
+    const code = input.value.trim();
+    if (!code) return;
+    const asset = DemoDirectory.lookup(code);
+    if (!asset) { showApiBanner(`Unknown code "${code}". Try one of the seeded ASSET-10xxx codes.`); return; }
+    hideApiBanner();
+    if (ScanFeedback.lockOn(code)) SyncQueue.addScan(code, asset.token);
+    input.value = '';
+  }
+  document.getElementById('btnManualSubmit').addEventListener('click', submitManual);
+  document.getElementById('manualCode').addEventListener('keydown', e => { if (e.key === 'Enter') submitManual(); });
+
+  /* ---- network toggle ---- */
+  const signalBtns = { offline:document.getElementById('signalOffline'), weak:document.getElementById('signalWeak'), strong:document.getElementById('signalStrong') };
+  Object.entries(signalBtns).forEach(([mode, btn]) => {
+    btn.addEventListener('click', () => {
+      NetworkSim.setMode(mode);
+      Object.values(signalBtns).forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+    });
+  });
+
+  /* ---- render queue ---- */
+  const queueList = document.getElementById('queueList');
+  const queueCount = document.getElementById('queueCount');
+  const STATUS_LABEL = { pending:'Pending', syncing:'Syncing', synced:'Synced', failed:'Failed', queued:'Queued' };
+  function timeAgo(ts){ return ts.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'}); }
+
+  Store.on('queue:update', (items) => {
+    const pendingCount = items.filter(i => i.status !== 'synced').length;
+    queueCount.textContent = pendingCount + ' pending';
+    if (!items.length){
+      queueList.innerHTML = '<div class="queue-empty">Scans appear here instantly, then sync to the backend in the background.</div>';
+      return;
+    }
+    queueList.innerHTML = items.slice(0, 30).map(item => `
+      <div class="queue-item">
+        <div class="meta">
+          <div class="code">${item.code}</div>
+          <div class="ts">${timeAgo(item.ts)}${item.attempts ? ' · attempt ' + item.attempts : ''}${item.linkId ? ' · link #' + item.linkId : ''}</div>
+        </div>
+        ${item.status === 'failed' ? `<button class="retry-btn" data-retry="${item.id}">Retry</button>` : ''}
+        <span class="chip ${item.status}">${STATUS_LABEL[item.status]}</span>
+      </div>
+    `).join('');
+    queueList.querySelectorAll('[data-retry]').forEach(btn => {
+      btn.addEventListener('click', () => SyncQueue.retry(Number(btn.dataset.retry)));
+    });
+  });
+
+  Store.on('item:synced', () => { VirtualList.reload(); });
+
+  /* =========================================================
+     MODULE: VirtualList — client-side virtualization over a
+     server-paginated (cursor-based) data source. Only visible
+     rows (+buffer) are ever mounted; scrolling near the bottom
+     fetches the next real page from GET /api/state/links.
+     ========================================================= */
+  const VirtualList = (function(){
+    const viewport = document.getElementById('viewport');
+    const spacer = document.getElementById('spacer');
+    const rowHeight = 56;
+    const buffer = 6;
+    const pageSize = 40;
+
+    let loaded = [];      // all rows fetched so far, in order
+    let filtered = [];    // loaded, minus the search filter
+    let nextCursor = null;
+    let loading = false;
+    let exhausted = false;
+    let role = 'owner';
+    let query = '';
+    let ticking = false;
+
+    async function loadNextPage(){
+      if (loading || exhausted) return;
+      loading = true;
+      renderLoadingRow(true);
+      try{
+        const data = await Api.getLinks(nextCursor, pageSize, role);
+        loaded = loaded.concat(data.items);
+        nextCursor = data.nextCursor;
+        if (!data.nextCursor) exhausted = true;
+        hideApiBanner();
+        applyFilter();
+      } catch (err){
+        showApiBanner('Directory fetch failed: ' + err.message);
+      } finally {
+        loading = false;
+        renderLoadingRow(false);
+      }
+    }
+
+    async function reload(){
+      loaded = []; nextCursor = null; exhausted = false;
+      spacer.querySelectorAll('.row').forEach(r => r.remove());
+      await loadNextPage();
+    }
+
+    function setRole(newRole){
+      role = newRole;
+      reload();
+    }
+    function setFilter(q){
+      query = q.trim().toLowerCase();
+      applyFilter();
+    }
+    function applyFilter(){
+      filtered = !query ? loaded : loaded.filter(item =>
+        item.entities.some(e => e.name.toLowerCase().includes(query))
+      );
+      document.getElementById('invTotal').textContent = filtered.length;
+      render();
+    }
+
+    function renderLoadingRow(show){
+      let el = spacer.querySelector('.loading-row');
+      if (show){
+        if (!el){
+          el = document.createElement('div');
+          el.className = 'loading-row';
+          el.textContent = 'Loading next page…';
+          spacer.appendChild(el);
+        }
+        el.style.top = (filtered.length * rowHeight) + 'px';
+      } else if (el) {
+        el.remove();
+      }
+    }
+
+    function render(){
+      spacer.style.height = (filtered.length * rowHeight + (exhausted ? 0 : 40)) + 'px';
+      const scrollTop = viewport.scrollTop;
+      const viewHeight = viewport.clientHeight || 280;
+      let start = Math.max(0, Math.floor(scrollTop / rowHeight) - buffer);
+      let end = Math.min(filtered.length, Math.ceil((scrollTop + viewHeight) / rowHeight) + buffer);
+
+      spacer.querySelectorAll('.row').forEach(r => r.remove());
+      const frag = document.createDocumentFragment();
+      for (let i = start; i < end; i++){
+        const item = filtered[i];
+        if (!item) continue;
+        const [a, b] = item.entities;
+        const justScanned = i < 3 && item.linkId === undefined ? false : false; // reserved for future highlight logic
+        const el = document.createElement('div');
+        el.className = 'row';
+        el.style.transform = `translateY(${i * rowHeight}px)`;
+        const metaLine = role === 'owner'
+          ? `note: ${item.privateNotes ?? '—'}`
+          : `updated ${new Date(item.metadataUpdatedAt).toLocaleTimeString()}`;
+        el.innerHTML = `
+          <span class="zone">#${item.linkId}</span>
+          <span class="info">
+            <div class="name">${a.name} ⇄ ${b.name}</div>
+            <div class="sku">${metaLine}</div>
+          </span>
+          <span class="qty">${role === 'owner' && item.auditCostCents != null ? '₹' + (item.auditCostCents/100).toFixed(2) : ''}</span>
+        `;
+        frag.appendChild(el);
+      }
+      spacer.appendChild(frag);
+
+      // near the bottom of what's currently loaded? fetch more.
+      if (!exhausted && !loading && scrollTop + viewHeight > filtered.length * rowHeight - 300){
+        loadNextPage();
+      }
+      document.getElementById('invRange').textContent = `rows ${filtered.length ? start+1 : 0}\u2013${end} of ${filtered.length}${exhausted ? '' : '+'}`;
+    }
+
+    viewport.addEventListener('scroll', () => {
+      if (ticking) return;
+      ticking = true;
+      requestAnimationFrame(() => { render(); ticking = false; });
+    });
+    window.addEventListener('resize', render);
+
+    return { loadNextPage, reload, setRole, setFilter };
+  })();
+
+  document.getElementById('invSearch').addEventListener('input', e => VirtualList.setFilter(e.target.value));
+  const roleBtns = { owner:document.getElementById('roleOwner'), admin:document.getElementById('roleAdmin') };
+  Object.entries(roleBtns).forEach(([role, btn]) => {
+    btn.addEventListener('click', () => {
+      Object.values(roleBtns).forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      VirtualList.setRole(role);
+    });
+  });
+
+  /* ---- boot ---- */
+  (async function boot(){
+    CameraEngine.start();
+    try{
+      await Api.health();
+    } catch {
+      showApiBanner(`Can't reach the backend at ${API_BASE}. Start it with "npm start" in /backend, then reload.`);
+    }
+    try{
+      const { agent, assetCount } = await DemoDirectory.load();
+      if (agent){
+        SyncQueue.setActorToken(DemoDirectory.agentToken());
+        document.getElementById('agentLabel').textContent = `${agent.displayName} · ${assetCount} assets`;
+      }
+    } catch (err){
+      showApiBanner('Could not load demo tokens: ' + err.message);
+    }
+    await VirtualList.loadNextPage();
+  })();
+})();
+</script>
+</body>
+</html>
